@@ -12,6 +12,7 @@ import (
 	"github.com/procmeans/sharelink/internal/douyin"
 	"github.com/procmeans/sharelink/internal/extract"
 	"github.com/procmeans/sharelink/internal/tiktok"
+	"github.com/procmeans/sharelink/internal/wechat"
 	"github.com/procmeans/sharelink/internal/xhs"
 	"github.com/procmeans/sharelink/internal/yfsp"
 	"github.com/procmeans/sharelink/internal/youtube"
@@ -91,7 +92,12 @@ func parseHandler(extract ExtractFunc) http.HandlerFunc {
 			Title:    res.Title,
 			Headers:  res.Headers,
 		})
-		logRequest(req.URL, res.VideoID, res.PlayURL, "ok", 0, res.CacheHit, res.TTWidRefreshed, time.Since(start))
+		loggedURL := res.PlayURL
+		if res.Source == "wechat" {
+			// The signed download URL grants temporary access to the video.
+			loggedURL = ""
+		}
+		logRequest(req.URL, res.VideoID, loggedURL, "ok", 0, res.CacheHit, res.TTWidRefreshed, time.Since(start))
 	}
 }
 
@@ -112,14 +118,16 @@ func mapError(err error) (int, int) {
 		errors.Is(err, bilibili.ErrUpstream),
 		errors.Is(err, yfsp.ErrUpstream),
 		errors.Is(err, xhs.ErrUpstream),
-		errors.Is(err, tiktok.ErrUpstream):
+		errors.Is(err, tiktok.ErrUpstream),
+		errors.Is(err, wechat.ErrUpstream):
 		return http.StatusBadGateway, 2001
 	case errors.Is(err, douyin.ErrNoPlayURL),
 		errors.Is(err, youtube.ErrNoStream),
 		errors.Is(err, bilibili.ErrNoStream),
 		errors.Is(err, yfsp.ErrNoStream),
 		errors.Is(err, xhs.ErrNoStream),
-		errors.Is(err, tiktok.ErrNoPlayURL):
+		errors.Is(err, tiktok.ErrNoPlayURL),
+		errors.Is(err, wechat.ErrNoStream):
 		return http.StatusBadGateway, 2002
 	default:
 		return http.StatusInternalServerError, 1000

@@ -17,6 +17,7 @@ import (
 	"github.com/procmeans/sharelink/internal/httpclient"
 	"github.com/procmeans/sharelink/internal/iyf"
 	"github.com/procmeans/sharelink/internal/tiktok"
+	"github.com/procmeans/sharelink/internal/wechat"
 	"github.com/procmeans/sharelink/internal/xhs"
 	"github.com/procmeans/sharelink/internal/yfsp"
 	"github.com/procmeans/sharelink/internal/youtube"
@@ -34,13 +35,13 @@ func runServe(args []string, stderr io.Writer) int {
 
 	ttwid := douyin.NewTTWidManager(httpclient.NewNoRedirect())
 	if err := ttwid.Refresh(); err != nil {
-		slog.Error("ttwid refresh failed at startup", "err", err.Error())
-		return 1
+		slog.Warn("starting without Douyin ttwid", "err", err.Error())
+	} else {
+		slog.Info("ttwid acquired", "len", len(ttwid.Cookie()))
 	}
-	slog.Info("ttwid acquired", "len", len(ttwid.Cookie()))
 
 	c := cache.New(1000, 30*time.Minute)
-	router := extract.NewRouter(douyin.NewService(ttwid, c), youtube.NewService(youtube.Muxed), bilibili.NewService(), yfsp.NewService(), iyf.NewService(), xhs.NewService(), tiktok.NewService())
+	router := extract.NewRouter(douyin.NewService(ttwid, c), youtube.NewService(youtube.Muxed), bilibili.NewService(), yfsp.NewService(), iyf.NewService(), xhs.NewService(), tiktok.NewService(), wechat.NewService())
 
 	port := *portFlag
 	if port == "" {
@@ -51,10 +52,11 @@ func runServe(args []string, stderr io.Writer) int {
 	}
 
 	srv := &http.Server{
-		Addr:         ":" + port,
-		Handler:      httpapi.NewHandler(router.Extract),
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
+		Addr:        ":" + port,
+		Handler:     httpapi.NewHandler(router.Extract),
+		ReadTimeout: 15 * time.Second,
+		// Allow both HTTP resolvers and the bounded yt-dlp process to finish.
+		WriteTimeout: 90 * time.Second,
 	}
 
 	slog.Info("server starting", "addr", srv.Addr)

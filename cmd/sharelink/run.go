@@ -5,7 +5,7 @@ import (
 	"io"
 )
 
-const usage = `sharelink: extract direct video URLs from Douyin, TikTok, YouTube, Bilibili, yfsp.tv/ayf.tv, iyf.tv and Xiaohongshu
+const usage = `sharelink: extract direct video URLs from Douyin, TikTok, YouTube, Bilibili, yfsp.tv/ayf.tv, iyf.tv, Xiaohongshu and WeChat Channels
 
 Usage:
   sharelink <command> [flags]

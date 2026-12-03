@@ -1,6 +1,6 @@
 # sharelink
 
-Extract watermark-free direct video URLs from Douyin (抖音) share text or short links.
+Extract direct video URLs from supported platforms, including Douyin (抖音) and WeChat Channels (微信视频号).
 
 ## Install
 
@@ -45,6 +45,15 @@ sharelink parse --with-ttwid "https://v.douyin.com/iABCxxx/"
 
 Exit codes: `0` success, `1` parse/upstream error, `2` usage error.
 
+### WeChat Channels (微信视频号)
+
+Paste a public video share link or share text. Both the CLI and `POST /api/parse` send the canonical `https://weixin.qq.com/sph/…` link to [mtotech](https://v.mtotech.com/) first. If it fails or returns no usable CDN URL, ShareLink queries the [BugPK aggregate API](https://api.bugpk.com/doc-short_videos.html), then tries a local `yt-dlp` executable from PATH. Both external services receive only the canonical share URL. The server limits BugPK to one request per second per process; concurrent callers that encounter this limit proceed to yt-dlp. The local fallback depends on the installed extractor supporting the share link; stock yt-dlp 2026.08.19 reported it unsupported in testing. The response uses `source: "wechat"` and a short-lived `play_url`. ShareLink prefers H.264 and falls back to H.265. The download comes directly from WeChat’s CDN. Resolve the original share link again when the address expires.
+
+```bash
+sharelink parse --json "https://weixin.qq.com/sph/AzGrUgqzFv"
+sharelink parse -o video.mp4 "https://weixin.qq.com/sph/AzGrUgqzFv"
+```
+
 ### Run as HTTP service
 
 ```bash
@@ -76,11 +85,11 @@ Error response:
 |------|------|---------|
 | 0    | 200  | success |
 | 1001 | 400  | bad request body |
-| 1002 | 422  | no v.douyin.com short URL in input |
+| 1002 | 422  | no supported share link in input |
 | 1003 | 422  | redirect target had no video id |
 | 1004 | 405  | method not allowed |
 | 2001 | 502  | upstream request failed |
-| 2002 | 502  | RENDER_DATA missing or play URL empty |
+| 2002 | 502  | no playable media found |
 
 #### `GET /healthz`
 
@@ -95,7 +104,7 @@ sharelink version
 
 ## Operational notes (serve mode)
 
-- On startup the server fetches a `ttwid` cookie from `https://www.douyin.com/`. Failure is fatal.
+- On startup the server fetches a `ttwid` cookie from `https://www.douyin.com/`. If the cookie is unavailable, the server logs a warning and continues serving other platforms.
 - Successful parses are cached in-process by `video_id` for 30 minutes (LRU, max 1000 entries).
 - If the share-page parser returns "no play URL" the server refreshes ttwid and retries once.
 - Each request log includes `cache_hit` and `ttwid_refreshed` fields.

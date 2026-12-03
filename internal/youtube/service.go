@@ -10,15 +10,12 @@
 package youtube
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"regexp"
-	"strings"
-	"time"
+
+	"github.com/procmeans/sharelink/internal/ytdlp"
 )
 
 var (
@@ -67,8 +64,6 @@ func formatSelector(q Quality) string {
 	}
 }
 
-const ytdlpTimeout = 60 * time.Second
-
 // Result is the YouTube-specific extraction result. The router maps it into the
 // platform-neutral extract.Result. Muxed quality sets PlayURL; Best/H264 set
 // VideoURL and AudioURL.
@@ -92,28 +87,7 @@ type Service struct {
 
 // NewService returns a Service at the given quality.
 func NewService(q Quality) *Service {
-	return &Service{quality: q, run: runYTDLP}
-}
-
-// runYTDLP executes yt-dlp from PATH, folding its last stderr line into the
-// error so failures like "Sign in to confirm you're not a bot" are visible.
-func runYTDLP(args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), ytdlpTimeout)
-	defer cancel()
-	var stdout, stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, "yt-dlp", args...)
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		if errors.Is(err, exec.ErrNotFound) {
-			return nil, errors.New("yt-dlp not found in PATH (install with: brew install yt-dlp)")
-		}
-		if ctx.Err() != nil {
-			return nil, fmt.Errorf("yt-dlp timed out after %s", ytdlpTimeout)
-		}
-		lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
-		return nil, fmt.Errorf("yt-dlp: %v: %s", err, lines[len(lines)-1])
-	}
-	return stdout.Bytes(), nil
+	return &Service{quality: q, run: ytdlp.Run}
 }
 
 // ytdlpInfo is the subset of `yt-dlp -J` output we read. For a merged format

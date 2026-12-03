@@ -1,7 +1,7 @@
 // Package extract is the platform-neutral layer in front of the per-platform
 // providers. It defines a common Result type and a Router that inspects share
 // input and dispatches to the matching provider (Douyin, TikTok, YouTube,
-// Bilibili, yfsp, iyf or Xiaohongshu).
+// Bilibili, yfsp, iyf, Xiaohongshu or WeChat Channels).
 package extract
 
 import (
@@ -11,6 +11,7 @@ import (
 	"github.com/procmeans/sharelink/internal/douyin"
 	"github.com/procmeans/sharelink/internal/iyf"
 	"github.com/procmeans/sharelink/internal/tiktok"
+	"github.com/procmeans/sharelink/internal/wechat"
 	"github.com/procmeans/sharelink/internal/xhs"
 	"github.com/procmeans/sharelink/internal/yfsp"
 	"github.com/procmeans/sharelink/internal/youtube"
@@ -28,7 +29,7 @@ var ErrUnsupportedURL = errors.New("extract: no supported video link found in in
 // notes and Images for image notes. TikTok sets PlayURL plus Headers, which
 // must be sent when fetching it (the CDN answers 403 otherwise).
 type Result struct {
-	Source         string // "douyin", "tiktok", "youtube", "bilibili", "yfsp", "iyf" or "xhs"
+	Source         string // "douyin", "tiktok", "youtube", "bilibili", "yfsp", "iyf" "xhs" or "wechat"
 	VideoID        string
 	Title          string
 	PlayURL        string            // single muxed/playable URL (Douyin)
@@ -50,15 +51,22 @@ type Router struct {
 	iyf      *iyf.Service
 	xhs      *xhs.Service
 	tiktok   *tiktok.Service
+	wechat   *wechat.Service
 }
 
 // NewRouter wires the configured providers. Any may be nil.
-func NewRouter(dy *douyin.Service, yt *youtube.Service, bili *bilibili.Service, yf *yfsp.Service, iy *iyf.Service, xh *xhs.Service, tt *tiktok.Service) *Router {
-	return &Router{douyin: dy, youtube: yt, bilibili: bili, yfsp: yf, iyf: iy, xhs: xh, tiktok: tt}
+func NewRouter(dy *douyin.Service, yt *youtube.Service, bili *bilibili.Service, yf *yfsp.Service, iy *iyf.Service, xh *xhs.Service, tt *tiktok.Service, wx *wechat.Service) *Router {
+	return &Router{douyin: dy, youtube: yt, bilibili: bili, yfsp: yf, iyf: iy, xhs: xh, tiktok: tt, wechat: wx}
 }
 
 // Extract detects the platform from input and returns a neutral Result.
 func (r *Router) Extract(input string) (Result, error) {
+	if r.wechat != nil {
+		if id := wechat.ShortID(input); id != "" {
+			video, err := r.wechat.Resolve(id)
+			return Result{Source: "wechat", VideoID: id, Title: video.Title, PlayURL: video.PlayURL}, err
+		}
+	}
 	switch {
 	case r.youtube != nil && youtube.Matches(input):
 		res, err := r.youtube.Extract(input)
